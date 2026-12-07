@@ -1,6 +1,6 @@
-torch>=2.8,<2.10
-transformers>=4.46
-numpy>=1.26
-scipy>=1.11
-matplotlib>=3.8
-pytest>=8.0
+torch>=2.9.1,<2.10
+transformers>=5.24.1
+numpy>=2.5.5
+scipy>=1.18.1
+matplotlib>=3.11.2
+pytest>=9.2.0
