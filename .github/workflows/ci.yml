@@ -41,8 +41,8 @@ jobs:
           pip install vulture ruff pylint==3.3.7
           vulture
           ruff check
-          pylint --disable=all --enable=duplicate-code --fail-on=R0801 --min-similarity-lines=8 audit_esm2.py make_hero_chart.py
-          python - audit_esm2.py make_hero_chart.py <<'PY'
+          pylint --disable=all --enable=duplicate-code --fail-on=R0801 --min-similarity-lines=8 audit_esm2.py make_hero_chart.py structure_geometry_gate.py
+          python - audit_esm2.py make_hero_chart.py structure_geometry_gate.py <<'PY'
           import ast
           import io
           import sys
@@ -112,3 +112,109 @@ jobs:
 
       - name: Run pytest
         run: pytest -v
+
+  action-dogfood:
+    name: Action Dogfood
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run gate on valid L-peptide PDB fixture
+        id: valid_pdb
+        uses: ./
+        with:
+          structure-file: tests/fixtures/valid_l_peptide.pdb
+          fail-on-violation: "true"
+
+      - name: Verify valid PDB action outputs
+        shell: bash
+        env:
+          OUT_STATUS: ${{ steps.valid_pdb.outputs.status }}
+          OUT_PASSED: ${{ steps.valid_pdb.outputs.passed }}
+          OUT_ATOMS: ${{ steps.valid_pdb.outputs.atom_count }}
+          OUT_RESIDUES: ${{ steps.valid_pdb.outputs.residue_count }}
+          OUT_CLASHES: ${{ steps.valid_pdb.outputs.clash_count }}
+          OUT_CA: ${{ steps.valid_pdb.outputs.ca_spacing_violations }}
+          OUT_PEP: ${{ steps.valid_pdb.outputs.peptide_bond_violations }}
+          OUT_CHIRAL: ${{ steps.valid_pdb.outputs.chirality_violations }}
+        run: |
+          set -euo pipefail
+          test "$OUT_STATUS" = "pass"
+          test "$OUT_PASSED" = "true"
+          test "$OUT_ATOMS" = "20"
+          test "$OUT_RESIDUES" = "4"
+          test "$OUT_CLASHES" = "0"
+          test "$OUT_CA" = "0"
+          test "$OUT_PEP" = "0"
+          test "$OUT_CHIRAL" = "0"
+
+      - name: Run gate on failing PDB fixture in warn-only mode
+        id: warn_pdb
+        uses: ./
+        with:
+          structure-file: tests/fixtures/failing_clash_d_ala.pdb
+          fail-on-violation: "false"
+
+      - name: Verify warn-only PDB action outputs
+        shell: bash
+        env:
+          OUT_STATUS: ${{ steps.warn_pdb.outputs.status }}
+          OUT_PASSED: ${{ steps.warn_pdb.outputs.passed }}
+          OUT_CLASHES: ${{ steps.warn_pdb.outputs.clash_count }}
+          OUT_CHIRAL: ${{ steps.warn_pdb.outputs.chirality_violations }}
+        run: |
+          set -euo pipefail
+          test "$OUT_STATUS" = "fail"
+          test "$OUT_PASSED" = "false"
+          test "$OUT_CLASHES" -ge 1
+          test "$OUT_CHIRAL" -eq 1
+
+      - name: Run gate on failing mmCIF fixture with fail-on-violation
+        id: fail_cif
+        continue-on-error: true
+        uses: ./
+        with:
+          structure-file: tests/fixtures/failing_clash_d_ala.cif
+          fail-on-violation: "true"
+
+      - name: Verify failing mmCIF action failure and exit code 1
+        shell: bash
+        env:
+          STEP_OUTCOME: ${{ steps.fail_cif.outcome }}
+          OUT_STATUS: ${{ steps.fail_cif.outputs.status }}
+          OUT_PASSED: ${{ steps.fail_cif.outputs.passed }}
+          OUT_CLASHES: ${{ steps.fail_cif.outputs.clash_count }}
+          OUT_CHIRAL: ${{ steps.fail_cif.outputs.chirality_violations }}
+        run: |
+          set -euo pipefail
+          test "$STEP_OUTCOME" = "failure"
+          test "$OUT_STATUS" = "fail"
+          test "$OUT_PASSED" = "false"
+          test "$OUT_CLASHES" -ge 1
+          test "$OUT_CHIRAL" -eq 1
+          set +e
+          python3 -I structure_geometry_gate.py --structure tests/fixtures/failing_clash_d_ala.cif --fail-on-violation
+          rc=$?
+          set -e
+          test "$rc" -eq 1
+
+      - name: Run gate in built-in demo mode (warn-only)
+        id: demo_run
+        uses: ./
+        with:
+          mode: demo
+          fail-on-violation: "false"
+
+      - name: Verify demo action outputs
+        shell: bash
+        env:
+          OUT_STATUS: ${{ steps.demo_run.outputs.status }}
+          OUT_CLASHES: ${{ steps.demo_run.outputs.clash_count }}
+          OUT_CHIRAL: ${{ steps.demo_run.outputs.chirality_violations }}
+        run: |
+          set -euo pipefail
+          test "$OUT_STATUS" = "fail"
+          test "$OUT_CLASHES" -ge 1
+          test "$OUT_CHIRAL" -eq 1

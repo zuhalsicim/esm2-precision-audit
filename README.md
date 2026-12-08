@@ -84,8 +84,45 @@ Keeping only `lm_head` and `contact_head` in `fp32` protects `0.74%` of linear p
 | Guard: keep `contact_head` in `fp32` | 0.0016% | 2.44% | 1.76% | 0.8844 | 89 | 0.776 |
 | Guard: keep `lm_head + contact_head` in `fp32` | **1.51%** | 2.38% | 1.55% | **0.9260** | **57** | **0.776** |
 
+## Protein Geometry Audit Gate
+
+`structure_geometry_gate.py` is a pure-Python physical geometry checker for PDB and mmCIF protein and ligand structures. It uses only the Python 3 standard library (`python3 -I`) and runs four checks on model 1 coordinates:
+
+- **Heavy-atom steric clashes:** O(N) 3D spatial cell hash grid flagging non-hydrogen atom pairs closer than `2.2 A` by default, while excluding intra-residue pairs, adjacent polymer residues, and covalent `CYS` `SG`-`SG` disulfide bridges (`>= 1.8 A`).
+- **Backbone C-alpha spacing:** checks consecutive residue `CA`-`CA` distances against `[2.8, 4.2] A`.
+- **Peptide C-N bond length:** checks consecutive `C(i)`-`N(i+1)` distances against `[1.15, 1.55] A`.
+- **L-amino-acid chirality:** checks the signed improper volume `dot(cross(N - CA, C - CA), CB - CA) > 0` for all 19 standard non-glycine amino acids to catch D-enantiomer inversions.
+
+Run the gate directly on a structure file or try the built-in L-peptide vs mutant demo:
+
+```bash
+python3 -I structure_geometry_gate.py --structure path/to/structure.cif --json
+python3 -I structure_geometry_gate.py --demo
+```
+
+Or install the package to expose the `protein-geometry-audit` command:
+
+```bash
+pip install --no-deps .
+protein-geometry-audit --structure tests/fixtures/valid_l_peptide.pdb
+```
+
+Use it as a GitHub Action in CI workflows:
+
+```yaml
+- name: Check predicted protein geometry
+  uses: zuhalsicim/esm2-precision-audit@v0
+  with:
+    structure-file: path/to/predicted.cif
+    clash-cutoff: "2.2"
+    max-clashes: "0"
+    fail-on-violation: "true"
+```
+
 ## Repository Structure
 
+- `structure_geometry_gate.py`: pure-Python PDB and mmCIF physical geometry checker and CLI (`protein-geometry-audit`).
+- `action.yml`: composite GitHub Action wrapping `structure_geometry_gate.py` with zero external downloads.
 - `audit_esm2.py`: complete precision sweep, mutation-ranking and contact-map evaluators, and layer-group attribution script.
 - `make_hero_chart.py`: generates `results/esm2_precision_hero.png` directly from `results/esm2_audit_results.json`.
 - `results/esm2_audit_results.json`: full measured JSON output for both ESM-2 checkpoints (`torch 2.8.0+cpu`).
@@ -93,6 +130,7 @@ Keeping only `lm_head` and `contact_head` in `fp32` protects `0.74%` of linear p
 - `results/esm2_precision_hero.png`: two-panel figure summarizing precision regimes and the surgical `fp32` guard.
 - `paper2_compbio_addendum.md`: LaTeX-ready paragraph and table snippet grounded in `results/esm2_audit_results.json`.
 - `tests/test_esm2_audit.py`: verification suite covering protein panel integrity, metric identities, saved JSON invariants, and live CPU reproducibility against `facebook/esm2_t6_8M_UR50D`.
+- `tests/test_structure_geometry_gate.py`: unit and CLI tests for PDB and mmCIF parsing, steric clashes, disulfide exemptions, backbone spacing, peptide bonds, L vs D chirality, and isolated `python3 -I` execution.
 
 ## Reproduction
 
