@@ -1,0 +1,130 @@
+name: "Protein Geometry Audit Gate"
+author: "Zuhal Karadavut (ZuhalSicim)"
+description: "Check PDB and mmCIF protein structures for steric clashes, backbone bond breaks, and chirality inversions in pure Python."
+branding:
+  icon: "check-square"
+  color: "green"
+
+inputs:
+  structure-file:
+    description: "Path to a PDB (.pdb/.ent) or mmCIF (.cif/.mmcif) structure file (required when mode is 'file')."
+    required: false
+    default: ""
+  mode:
+    description: "Execution mode: 'file' to audit structure-file or 'demo' to run the built-in L-peptide vs mutant check."
+    required: false
+    default: "file"
+  clash-cutoff:
+    description: "Heavy-atom steric clash distance cutoff in Angstroms."
+    required: false
+    default: "2.2"
+  max-clashes:
+    description: "Maximum allowed heavy-atom steric clashes."
+    required: false
+    default: "0"
+  max-ca-violations:
+    description: "Maximum allowed consecutive C-alpha spacing violations."
+    required: false
+    default: "0"
+  max-peptide-violations:
+    description: "Maximum allowed consecutive peptide C-N bond length violations."
+    required: false
+    default: "0"
+  max-chirality-violations:
+    description: "Maximum allowed non-glycine L-amino-acid chirality inversions."
+    required: false
+    default: "0"
+  fail-on-violation:
+    description: "Set to 'true' to fail the step when any geometry threshold is exceeded, or 'false' for warn-only mode."
+    required: false
+    default: "true"
+
+outputs:
+  status:
+    description: "Gate status: pass or fail."
+    value: ${{ steps.audit.outputs.status }}
+  passed:
+    description: "Boolean string indicating whether all geometry thresholds passed."
+    value: ${{ steps.audit.outputs.passed }}
+  atom_count:
+    description: "Number of atoms parsed from model 1."
+    value: ${{ steps.audit.outputs.atom_count }}
+  residue_count:
+    description: "Number of residues parsed from model 1."
+    value: ${{ steps.audit.outputs.residue_count }}
+  clash_count:
+    description: "Number of heavy-atom steric clashes below the cutoff."
+    value: ${{ steps.audit.outputs.clash_count }}
+  ca_spacing_violations:
+    description: "Number of consecutive C-alpha spacing violations."
+    value: ${{ steps.audit.outputs.ca_spacing_violations }}
+  peptide_bond_violations:
+    description: "Number of consecutive peptide C-N bond length violations."
+    value: ${{ steps.audit.outputs.peptide_bond_violations }}
+  chirality_violations:
+    description: "Number of non-glycine L-amino-acid chirality inversions."
+    value: ${{ steps.audit.outputs.chirality_violations }}
+  summary:
+    description: "One-line summary of the geometry audit result."
+    value: ${{ steps.audit.outputs.summary }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run protein geometry audit gate
+      id: audit
+      shell: bash
+      env:
+        ESM_ACTION_PATH: ${{ github.action_path }}
+        ESM_MODE: ${{ inputs.mode }}
+        ESM_STRUCTURE_FILE: ${{ inputs.structure-file }}
+        ESM_CLASH_CUTOFF: ${{ inputs.clash-cutoff }}
+        ESM_MAX_CLASHES: ${{ inputs.max-clashes }}
+        ESM_MAX_CA_VIOLATIONS: ${{ inputs.max-ca-violations }}
+        ESM_MAX_PEPTIDE_VIOLATIONS: ${{ inputs.max-peptide-violations }}
+        ESM_MAX_CHIRALITY_VIOLATIONS: ${{ inputs.max-chirality-violations }}
+        ESM_FAIL_ON_VIOLATION: ${{ inputs.fail-on-violation }}
+      run: |
+        set -euo pipefail
+        args=(
+          --clash-cutoff "$ESM_CLASH_CUTOFF"
+          --max-clashes "$ESM_MAX_CLASHES"
+          --max-ca-violations "$ESM_MAX_CA_VIOLATIONS"
+          --max-peptide-violations "$ESM_MAX_PEPTIDE_VIOLATIONS"
+          --max-chirality-violations "$ESM_MAX_CHIRALITY_VIOLATIONS"
+        )
+        case "$ESM_MODE" in
+          file)
+            if [[ -z "$ESM_STRUCTURE_FILE" ]]; then
+              echo "Error: structure-file input is required when mode is 'file'." >&2
+              exit 2
+            fi
+            args+=(--structure "$ESM_STRUCTURE_FILE")
+            ;;
+          demo)
+            args+=(--demo)
+            ;;
+          *)
+            echo "Error: mode must be 'file' or 'demo' (got '$ESM_MODE')." >&2
+            exit 2
+            ;;
+        esac
+        case "${ESM_FAIL_ON_VIOLATION,,}" in
+          true)
+            args+=(--fail-on-violation)
+            ;;
+          false)
+            args+=(--warn-only)
+            ;;
+          *)
+            echo "Error: fail-on-violation must be 'true' or 'false' (got '$ESM_FAIL_ON_VIOLATION')." >&2
+            exit 2
+            ;;
+        esac
+        if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+          args+=(--github-output "$GITHUB_OUTPUT")
+        fi
+        if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          args+=(--github-step-summary "$GITHUB_STEP_SUMMARY")
+        fi
+        python3 -I "$ESM_ACTION_PATH/structure_geometry_gate.py" "${args[@]}"

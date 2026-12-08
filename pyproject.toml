@@ -1,3 +1,40 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esm2-precision-audit"
+version = "0.2.0"
+description = "ESM-2 numerical precision audit and pure-Python protein and ligand physical geometry gate."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [
+    { name = "Zuhal Karadavut" },
+]
+dependencies = []
+
+[project.optional-dependencies]
+audit = [
+    "torch>=2.9.1,<2.10",
+    "transformers>=5.24.1",
+    "numpy>=2.5.5",
+    "scipy>=1.18.1",
+    "matplotlib>=3.11.2",
+]
+dev = [
+    "pytest>=9.2.0",
+    "ruff",
+    "vulture",
+    "pylint==3.3.7",
+]
+
+[project.scripts]
+protein-geometry-audit = "structure_geometry_gate:main"
+
+[tool.setuptools]
+py-modules = ["structure_geometry_gate", "audit_esm2", "make_hero_chart"]
+
 [tool.ruff]
 line-length = 120
 extend-exclude = [".venv"]
@@ -7,7 +44,7 @@ select = ["ARG", "BLE"]
 
 [tool.vulture]
 min_confidence = 60
-paths = ["audit_esm2.py", "make_hero_chart.py"]
+paths = ["audit_esm2.py", "make_hero_chart.py", "structure_geometry_gate.py"]
 exclude = [".venv"]
 # nn.Module.forward is called by PyTorch, not by name in this repository.
 ignore_names = ["forward"]
