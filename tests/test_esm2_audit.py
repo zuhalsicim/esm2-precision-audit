@@ -142,6 +142,11 @@ def test_results_json_integrity_and_invariants() -> None:
         assert guard["contact_map"]["top_L_jaccard_mean"] > w8a8["contact_map"]["top_L_jaccard_mean"] + 0.25
         assert guard["mutation_ranking"]["global_inversions"] < w8a8["mutation_ranking"]["global_inversions"]
 
+        # 3. Guarding only attention regresses past full int8_dynamic on both PPPL drift and inversions
+        attn_guard = att["surgical_fp32_guard_single_group"]["attention"]
+        assert attn_guard["aggregate"]["masked_pppl_rel_drift_pct"] > w8a8["aggregate"]["masked_pppl_rel_drift_pct"]
+        assert attn_guard["mutation_ranking"]["global_inversions"] > w8a8["mutation_ranking"]["global_inversions"]
+
 
 def test_live_reproducibility_esm2_8m() -> None:
     """Re-run fp32, W8A32, W8A8, and surgical guard on facebook/esm2_t6_8M_UR50D on CPU.

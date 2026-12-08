@@ -58,7 +58,7 @@ In `esm2_t12_35M_UR50D`, `contact_head` is a single logistic regression projecti
 
 ## Sub-1% Surgical `fp32` Guard (`lm_head + contact_head`)
 
-Keeping only `lm_head` and `contact_head` in `fp32` protects `0.74%` of linear parameters on 35M (`1.51%` on 8M) while leaving over `98%` of linear weights in `int8_dynamic`:
+Keeping only `lm_head` and `contact_head` in `fp32` protects `0.74%` of linear parameters on 35M (`1.51%` on 8M) while leaving over `98%` of linear weights in `int8_dynamic`. By contrast, keeping only `attention` in `fp32` (`33.10%` of linear parameters on 35M, `32.86%` on 8M) regresses past full unguarded `int8_dynamic` on both checkpoints: masked PPPL drift rises from `2.01%` to `5.80%` on 35M (`1.76%` to `1.84%` on 8M), global mutation inversions rise from `64` to `79` on 35M (`89` to `99` on 8M), and top-5 destabilizing overlap on 35M drops from `5/5` to `4/5`:
 
 ### `facebook/esm2_t12_35M_UR50D` (`int8_dynamic` attribution and guards)
 
@@ -66,6 +66,7 @@ Keeping only `lm_head` and `contact_head` in `fp32` protects `0.74%` of linear p
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Full `int8_dynamic` (no guard) | 0.00% | 3.46% | 2.01% | 0.9169 | 64 | 0.422 |
 | Only `contact_head` quantized (241 params) | 99.9993% | 0.00% | 0.00% | 1.0000 | 0 | 0.444 |
+| Guard: keep `attention` in `fp32` | 33.10% | 2.89% | 5.80% | 0.8974 | 79 | 0.451 |
 | Guard: keep `ffn` in `fp32` | 66.16% | 1.65% | 1.18% | 0.9338 | 51 | 0.434 |
 | Guard: keep `lm_head` in `fp32` | 0.74% | 3.07% | 1.87% | 0.9416 | 45 | 0.422 |
 | Guard: keep `contact_head` in `fp32` | 0.0007% | 3.46% | 2.01% | 0.9169 | 64 | 0.740 |
@@ -77,6 +78,7 @@ Keeping only `lm_head` and `contact_head` in `fp32` protects `0.74%` of linear p
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Full `int8_dynamic` (no guard) | 0.00% | 2.44% | 1.76% | 0.8844 | 89 | 0.416 |
 | Only `contact_head` quantized (121 params) | 99.9984% | 0.00% | 0.00% | 1.0000 | 0 | 0.464 |
+| Guard: keep `attention` in `fp32` | 32.86% | 2.59% | 1.84% | 0.8714 | 99 | 0.464 |
 | Guard: keep `ffn` in `fp32` | 65.63% | 1.63% | 1.07% | 0.9286 | 55 | 0.465 |
 | Guard: keep `lm_head` in `fp32` | 1.51% | 2.38% | 1.55% | 0.9260 | 57 | 0.416 |
 | Guard: keep `contact_head` in `fp32` | 0.0016% | 2.44% | 1.76% | 0.8844 | 89 | 0.776 |
