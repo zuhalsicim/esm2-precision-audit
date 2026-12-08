@@ -959,14 +959,16 @@ def audit_single_model(model_id: str, panel: Sequence[ProteinEntry] = PROTEIN_PA
 def render_markdown_summary(report: Dict[str, Any]) -> str:
     """Render a clean, em-dash-free, exclamation-free Markdown report from measured JSON."""
     lines: List[str] = []
+    n_global_pairs = int(report["dataset"]["n_global_pairs"])
+    n_within_protein_pairs = int(report["dataset"]["n_within_protein_pairs"])
     lines.append("# ESM-2 Protein Language Model Precision Audit")
     lines.append("")
     lines.append(
         f"Measured on {report['dataset']['n_proteins']} canonical UniProt protein sequences "
         f"({report['dataset']['total_residues']} residues) and "
         f"{report['dataset']['n_mutations']} single-point missense mutations "
-        f"({report['dataset']['n_global_pairs']} global mutation pairs, "
-        f"{report['dataset']['n_within_protein_pairs']} within-protein pairs) "
+        f"({n_global_pairs} global mutation pairs, "
+        f"{n_within_protein_pairs} within-protein pairs) "
         f"on CPU (`torch {report['environment']['torch_version']}`, "
         f"`transformers {report['environment']['transformers_version']}`)."
     )
@@ -990,7 +992,8 @@ def render_markdown_summary(report: Dict[str, Any]) -> str:
         lines.append("")
         lines.append(
             "| Precision | Masked Logit Rel L2 (%) | PPPL Rel Drift (%) | Top-1 vs fp32 (%) | "
-            "Mutation Kendall tau | Global Inv. (of 1,540) | Within-Prot Inv. (of 196) | "
+            f"Mutation Kendall tau | Global Inv. (of {n_global_pairs:,}) | "
+            f"Within-Prot Inv. (of {n_within_protein_pairs:,}) | "
             "Top-5 Destab. Overlap | Long-Range Top-L Jaccard | Top-L/5 Jaccard |"
         )
         lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")

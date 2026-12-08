@@ -219,7 +219,14 @@ def render_hero_chart(json_path: Path, out_path: Path) -> None:
     ax2.set_facecolor(BG)
     att35 = m35["layer_group_attribution"]["int8_dynamic"]
     full35 = m35["precision_sweep"]["int8_dynamic"]
-    ch_params_35 = m35["architecture"]["groups"]["contact_head"]["n_params"]
+    contact_head_35 = m35["architecture"]["groups"]["contact_head"]
+    ch_params_35 = contact_head_35["n_params"]
+    contact_share_pct = float(contact_head_35["share_of_linear_pct"])
+    contact_only = att35["single_group_quantized"]["contact_head"]
+    contact_pppl_pct = float(contact_only["aggregate"]["masked_pppl_rel_drift_pct"])
+    contact_guard_share_pct = float(
+        att35["surgical_fp32_guard_single_group"]["contact_head"]["fp32_linear_param_share_pct"]
+    )
     lm_ch_pct_35 = att35["surgical_fp32_guard_multi_group"]["lm_head+contact_head"][
         "fp32_linear_param_share_pct"
     ]
@@ -236,12 +243,12 @@ def render_hero_chart(json_path: Path, out_path: Path) -> None:
             f"Jac {full35['contact_map']['top_L_jaccard_mean']:.3f}  |  {full35['mutation_ranking']['global_inversions']} inv.",
         ),
         (
-            f"Only contact_head W8A8\n({ch_params_35} params = 0.0007%)",
-            att35["single_group_quantized"]["contact_head"]["contact_map"]["top_L_jaccard_mean"],
-            att35["single_group_quantized"]["contact_head"]["mutation_ranking"]["global_inversions"],
-            att35["single_group_quantized"]["contact_head"]["mutation_ranking"]["kendall_tau"],
+            f"Only contact_head W8A8\n({ch_params_35} params = {contact_share_pct:.4f}%)",
+            contact_only["contact_map"]["top_L_jaccard_mean"],
+            contact_only["mutation_ranking"]["global_inversions"],
+            contact_only["mutation_ranking"]["kendall_tau"],
             RED,
-            f"Jac {att35['single_group_quantized']['contact_head']['contact_map']['top_L_jaccard_mean']:.3f}  |  0.00% PPPL drift",
+            f"Jac {contact_only['contact_map']['top_L_jaccard_mean']:.3f}  |  {contact_pppl_pct:.2f}% PPPL drift",
         ),
         (
             f"Guard: keep ffn fp32\n({ffn_pct_35:.1f}% linear params)",
@@ -260,7 +267,7 @@ def render_hero_chart(json_path: Path, out_path: Path) -> None:
             f"Jac {att35['surgical_fp32_guard_single_group']['lm_head']['contact_map']['top_L_jaccard_mean']:.3f}  |  {att35['surgical_fp32_guard_single_group']['lm_head']['mutation_ranking']['global_inversions']} inv.",
         ),
         (
-            f"Guard: keep contact_head fp32\n({ch_params_35} params = 0.0007%)",
+            f"Guard: keep contact_head fp32\n({ch_params_35} params = {contact_guard_share_pct:.4f}%)",
             att35["surgical_fp32_guard_single_group"]["contact_head"]["contact_map"]["top_L_jaccard_mean"],
             att35["surgical_fp32_guard_single_group"]["contact_head"]["mutation_ranking"]["global_inversions"],
             att35["surgical_fp32_guard_single_group"]["contact_head"]["mutation_ranking"]["kendall_tau"],
