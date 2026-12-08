@@ -380,3 +380,67 @@ def test_cli_exit_codes_github_outputs_and_isolated_stdlib_execution(tmp_path: P
     # 5. Missing file or invalid threshold exits 2
     assert sgg.main(["--structure", str(tmp_path / "missing.pdb")]) == 2
     assert sgg.main(["--demo", "--clash-cutoff", "-1.0"]) == 2
+
+
+def test_mmcif_uses_label_seq_id_over_nonsequential_or_alphanumeric_auth_seq_id() -> None:
+    cif_text = """data_antibody_numbering
+loop_
+_atom_site.group_PDB
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.label_atom_id
+_atom_site.label_alt_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_seq_id
+_atom_site.auth_seq_id
+_atom_site.auth_asym_id
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.pdbx_PDB_model_num
+ATOM 1  N N  . ALA A 1 10A H -1.458 0.000  0.000 1
+ATOM 2  C CA . ALA A 1 10A H  0.000 0.000  0.000 1
+ATOM 3  C C  . ALA A 1 10A H  0.551 1.420  0.000 1
+ATOM 4  O O  . ALA A 1 10A H  0.082 2.278 -0.748 1
+ATOM 5  C CB . ALA A 1 10A H  0.529 -0.774 -1.205 1
+ATOM 6  N N  . ALA A 2 20  H  1.549 1.662  0.843 1
+ATOM 7  C CA . ALA A 2 20  H  2.166 2.979  0.942 1
+ATOM 8  C C  . ALA A 2 20  H  3.687 2.875  0.976 1
+ATOM 9  O O  . ALA A 2 20  H  4.246 2.040  1.688 1
+ATOM 10 C CB . ALA A 2 20  H  1.663 3.709  2.178 1
+"""
+    report = sgg.audit_atoms(sgg.parse_mmcif(cif_text))
+    assert report["passed"] is True
+    assert report["clash_count"] == 0
+    assert report["ca_spacing_violations"] == 0
+    assert report["peptide_bond_violations"] == 0
+    assert report["chirality_violations"] == 0
+
+
+def test_insertion_code_nonadjacent_clash_and_successor_backbone_checks() -> None:
+    # 10, 10A, 10B: valid adjacent CA steps (3.8 A and 3.3 A), but 10 and 10B clash at 0.5 A
+    clash_atoms = [
+        _make_atom(1, "CA", "ALA", "A", 10, (0.0, 0.0, 0.0), "C", icode=""),
+        _make_atom(2, "CA", "ALA", "A", 10, (3.8, 0.0, 0.0), "C", icode="A"),
+        _make_atom(3, "CA", "ALA", "A", 10, (0.5, 0.0, 0.0), "C", icode="B"),
+    ]
+    clash_report = sgg.audit_atoms(clash_atoms)
+    assert clash_report["passed"] is False
+    assert clash_report["clash_count"] == 1
+    assert clash_report["violations"]["clashes"][0]["serial_a"] == 1
+    assert clash_report["violations"]["clashes"][0]["serial_b"] == 3
+
+    # 10 -> 10A with broken CA-CA (20 A) and broken peptide C-N (18 A) must be flagged
+    broken_ins_atoms = [
+        _make_atom(1, "CA", "ALA", "A", 10, (0.0, 0.0, 0.0), "C", icode=""),
+        _make_atom(2, "C", "ALA", "A", 10, (1.5, 0.0, 0.0), "C", icode=""),
+        _make_atom(3, "N", "ALA", "A", 10, (19.5, 0.0, 0.0), "N", icode="A"),
+        _make_atom(4, "CA", "ALA", "A", 10, (20.0, 0.0, 0.0), "C", icode="A"),
+    ]
+    broken_report = sgg.audit_atoms(broken_ins_atoms)
+    assert broken_report["passed"] is False
+    assert broken_report["ca_spacing_violations"] == 1
+    assert broken_report["peptide_bond_violations"] == 1
+    assert broken_report["violations"]["ca_spacing"][0]["residue_a"] == "A:ALA10"
+    assert broken_report["violations"]["ca_spacing"][0]["residue_b"] == "A:ALA10A"

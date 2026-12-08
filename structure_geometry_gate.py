@@ -170,7 +170,7 @@ def parse_pdb(text: str) -> list[Atom]:
             raise ValueError(f"Missing atom or residue name at PDB line {line_no}")
         chain_id = line[21:22].strip()
         resseq = _parse_int(line[22:26].strip(), f"PDB line {line_no} resseq")
-        icode = line[26:27].strip()
+        icode = line[26:27].strip().upper()
         x = _parse_finite_float(line[30:38].strip(), f"PDB line {line_no} x")
         y = _parse_finite_float(line[38:46].strip(), f"PDB line {line_no} y")
         z = _parse_finite_float(line[46:54].strip(), f"PDB line {line_no} z")
@@ -319,16 +319,30 @@ def parse_mmcif(text: str) -> list[Atom]:
             if not name or not resname:
                 raise ValueError(f"Missing atom or residue identifier at mmCIF _atom_site row {row_num}")
 
-            chain_id = _cif_field(row, col_map, "auth_asym_id", "label_asym_id")
-            resseq_raw = _cif_field(row, col_map, "auth_seq_id", "label_seq_id")
-            if resseq_raw:
-                resseq = _parse_int(resseq_raw, f"mmCIF row {row_num} seq_id")
+            label_seq = _cif_field(row, col_map, "label_seq_id")
+            auth_seq = _cif_field(row, col_map, "auth_seq_id")
+            if record_type == "ATOM" and label_seq:
+                chain_id = _cif_field(row, col_map, "label_asym_id", "auth_asym_id")
+                resseq = _parse_int(label_seq, f"mmCIF row {row_num} label_seq_id")
+                icode = ""
+            elif auth_seq:
+                chain_id = _cif_field(row, col_map, "auth_asym_id", "label_asym_id")
+                if record_type == "ATOM":
+                    resseq = _parse_int(auth_seq, f"mmCIF row {row_num} auth_seq_id")
+                    icode = _cif_field(row, col_map, "pdbx_PDB_ins_code").upper()
+                else:
+                    try:
+                        resseq = int(auth_seq)
+                        icode = _cif_field(row, col_map, "pdbx_PDB_ins_code").upper()
+                    except ValueError:
+                        resseq = 0
+                        icode = auth_seq.upper()
             elif record_type == "HETATM":
+                chain_id = _cif_field(row, col_map, "label_asym_id", "auth_asym_id")
                 resseq = 0
+                icode = _cif_field(row, col_map, "pdbx_PDB_ins_code").upper()
             else:
                 raise ValueError(f"Missing sequence number for polymer ATOM at mmCIF row {row_num}")
-
-            icode = _cif_field(row, col_map, "pdbx_PDB_ins_code")
             serial_raw = _cif_field(row, col_map, "id")
             serial = _parse_int(serial_raw, f"mmCIF row {row_num} id") if serial_raw else row_num
             x = _parse_finite_float(_cif_field(row, col_map, "Cartn_x"), f"mmCIF row {row_num} Cartn_x")
@@ -402,11 +416,45 @@ def _is_disulfide_bond(a: Atom, b: Atom, dist: float) -> bool:
     )
 
 
-def find_steric_clashes(atoms: Sequence[Atom], clash_cutoff: float = DEFAULT_CLASH_CUTOFF) -> list[dict[str, Any]]:
+def _is_consecutive_polymer_pair(res_a: _ResidueRecord, res_b: _ResidueRecord) -> bool:
+    """Return True when res_b immediately follows res_a along a polymer chain."""
+    if res_b.resseq == res_a.resseq + 1 and not res_b.icode:
+        return True
+    if res_b.resseq == res_a.resseq:
+        if not res_a.icode and res_b.icode == "A":
+            return True
+        if len(res_a.icode) == 1 and len(res_b.icode) == 1 and ord(res_b.icode) == ord(res_a.icode) + 1:
+            return True
+    return False
+
+
+def _adjacent_polymer_pairs(
+    chains: dict[str, list[_ResidueRecord]],
+) -> set[tuple[tuple[str, int, str], tuple[str, int, str]]]:
+    """Collect symmetric residue-key pairs for covalently consecutive polymer residues."""
+    pairs: set[tuple[tuple[str, int, str], tuple[str, int, str]]] = set()
+    for residues in chains.values():
+        for idx in range(len(residues) - 1):
+            res_a = residues[idx]
+            res_b = residues[idx + 1]
+            if _is_consecutive_polymer_pair(res_a, res_b):
+                key_a = (res_a.chain_id, res_a.resseq, res_a.icode)
+                key_b = (res_b.chain_id, res_b.resseq, res_b.icode)
+                pairs.add((key_a, key_b))
+                pairs.add((key_b, key_a))
+    return pairs
+
+
+def find_steric_clashes(
+    atoms: Sequence[Atom],
+    clash_cutoff: float = DEFAULT_CLASH_CUTOFF,
+    adjacent_pairs: set[tuple[tuple[str, int, str], tuple[str, int, str]]] | None = None,
+) -> list[dict[str, Any]]:
     """Find heavy-atom steric clashes using a 3D spatial cell hash grid (O(N) expected)."""
     if not math.isfinite(clash_cutoff) or clash_cutoff <= 0.0:
         raise ValueError(f"clash_cutoff must be positive and finite (got {clash_cutoff})")
 
+    adj = adjacent_pairs if adjacent_pairs is not None else _adjacent_polymer_pairs(_group_polymer_residues(atoms))
     heavy = [atom for atom in atoms if not is_hydrogen(atom)]
     cutoff_sq = clash_cutoff * clash_cutoff
     inv_cell = 1.0 / clash_cutoff
@@ -430,18 +478,15 @@ def find_steric_clashes(atoms: Sequence[Atom], clash_cutoff: float = DEFAULT_CLA
                         continue
                     for i in bucket:
                         a = heavy[i]
+                        key_a = (a.chain_id, a.resseq, a.icode)
                         for j in neighbors:
                             if j <= i:
                                 continue
                             b = heavy[j]
-                            if a.chain_id == b.chain_id:
+                            if a.record_type == b.record_type and a.chain_id == b.chain_id:
                                 if a.resseq == b.resseq and a.icode == b.icode:
                                     continue
-                                if (
-                                    a.record_type == "ATOM"
-                                    and b.record_type == "ATOM"
-                                    and abs(a.resseq - b.resseq) <= 1
-                                ):
+                                if a.record_type == "ATOM" and (key_a, (b.chain_id, b.resseq, b.icode)) in adj:
                                     continue
                             rx = a.x - b.x
                             ry = a.y - b.y
@@ -535,7 +580,7 @@ def _check_backbone_and_chirality(
             if idx + 1 >= len(residues):
                 continue
             nxt = residues[idx + 1]
-            if nxt.resseq != res.resseq + 1:
+            if not _is_consecutive_polymer_pair(res, nxt):
                 continue
 
             res_a = _residue_label(res.chain_id, res.resname, res.resseq, res.icode)
@@ -581,8 +626,12 @@ def audit_atoms(
 
     heavy_count = sum(1 for atom in atoms if not is_hydrogen(atom))
     unique_residues = {(a.record_type, a.chain_id, a.resseq, a.icode) for a in atoms}
-    clashes = find_steric_clashes(atoms, clash_cutoff=cfg.clash_cutoff)
     chains = _group_polymer_residues(atoms)
+    clashes = find_steric_clashes(
+        atoms,
+        clash_cutoff=cfg.clash_cutoff,
+        adjacent_pairs=_adjacent_polymer_pairs(chains),
+    )
     ca_violations, peptide_violations, chirality_violations = _check_backbone_and_chirality(chains, cfg)
 
     passed = (
