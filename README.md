@@ -1,6 +1,7 @@
 # esm2-precision-audit
 
 <p>
+  <a href="https://github.com/marketplace/actions/protein-geometry-audit-gate"><img src="https://img.shields.io/badge/GitHub%20Marketplace-Protein%20Geometry%20Audit%20Gate-blue?logo=github" alt="GitHub Marketplace"></a>
   <a href="https://github.com/zuhalsicim/esm2-precision-audit/actions/workflows/ci.yml"><img src="https://github.com/zuhalsicim/esm2-precision-audit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://doi.org/10.5281/zenodo.24952003"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24952003.svg" alt="DOI"></a>
   <a href="https://doi.org/10.5281/zenodo.24952062"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24952062.svg" alt="Preprint DOI"></a>
