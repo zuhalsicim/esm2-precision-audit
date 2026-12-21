@@ -1,3 +1,5 @@
+> **Archived note:** Active development moved into [invaria v1.1.0](https://github.com/zuhalsicim/invaria) (`precision.quantization_collapse` and `bio.structure_stereochemistry`).
+
 # esm2-precision-audit
 
 <p>
